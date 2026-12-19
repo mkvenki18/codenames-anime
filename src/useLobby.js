@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabase } from "./supabase";
+import { closeChannel, openChannel } from "./supabase";
 import { fetchLobby, fetchPlayers, joinLobby } from "./lobbyApi";
 
 // Live view of one lobby: the lobby row, its players, and who is online.
@@ -70,39 +70,45 @@ export function useLobby(code, playerId, username) {
       if (!cancelled) setLoading(false);
     })();
 
-    const channel = supabase.channel(`lobby:${code}`, {
-      config: { presence: { key: playerId } },
-    });
+    const topic = `lobby:${code}`;
+    let channel = null;
 
-    channel
-      .on(
+    (async () => {
+      const ch = await openChannel(topic, { config: { presence: { key: playerId } } });
+      if (cancelled) {
+        closeChannel(topic, ch);
+        return;
+      }
+      channel = ch;
+      ch.on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "codenames_lobbies", filter: `code=eq.${code}` },
         (payload) => setLobby(payload.new)
       )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "codenames_players" },
-        (payload) => {
-          const row = payload.new?.lobby_code ? payload.new : payload.old;
-          if (row?.lobby_code === code) refreshPlayers();
-        }
-      )
-      .on("presence", { event: "sync" }, () => {
-        setOnline(new Set(Object.keys(channel.presenceState())));
-      })
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await channel.track({ player_id: playerId });
-          // Catch up on anything missed while (re)connecting.
-          refreshLobby();
-          refreshPlayers();
-        }
-      });
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "codenames_players" },
+          (payload) => {
+            const row = payload.new?.lobby_code ? payload.new : payload.old;
+            if (row?.lobby_code === code) refreshPlayers();
+          }
+        )
+        .on("presence", { event: "sync" }, () => {
+          setOnline(new Set(Object.keys(ch.presenceState())));
+        })
+        .subscribe(async (status) => {
+          if (status === "SUBSCRIBED") {
+            await ch.track({ player_id: playerId });
+            // Catch up on anything missed while (re)connecting.
+            refreshLobby();
+            refreshPlayers();
+          }
+        });
+    })();
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      if (channel) closeChannel(topic, channel);
     };
   }, [code, playerId, setLobby, refreshLobby, refreshPlayers]);
 

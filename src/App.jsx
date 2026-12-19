@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { generateGame } from "./generateGame";
-import { getPlayerId, getSavedUsername, saveUsername } from "./identity";
+import { getPlayerId, getSavedUsername, saveUsername, setPlayerId } from "./identity";
 import {
+  claimSeat,
   createLobby,
   fetchLobby,
   kickPlayer,
   leaveLobby,
   mutateLobby,
   normalizeCode,
+  normalizeName,
   setSeat,
 } from "./lobbyApi";
 import { useLobby } from "./useLobby";
@@ -24,8 +26,6 @@ import Game from "./components/Game";
 import NewGameModal from "./components/NewGameModal";
 import "./App.css";
 
-const playerId = getPlayerId();
-
 function readLobbyFromUrl() {
   const code = new URLSearchParams(window.location.search).get("lobby");
   return code ? normalizeCode(code) : "";
@@ -41,13 +41,20 @@ function setLobbyInUrl(code) {
 export default function App() {
   const urlCode = readLobbyFromUrl();
   const savedName = getSavedUsername();
-  // Opening an invite link with a remembered username drops you straight in.
-  const [username, setUsername] = useState(urlCode && savedName ? savedName : "");
-  const [lobbyCode, setLobbyCode] = useState(urlCode && savedName ? urlCode : "");
+  const [playerId, setPlayerIdState] = useState(getPlayerId);
+  const [username, setUsername] = useState("");
+  const [lobbyCode, setLobbyCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  function enter(name, code) {
+  // Reserve the username in the lobby (it must be unique there), then enter.
+  async function enter(rawName, code) {
+    const name = normalizeName(rawName);
+    const id = await claimSeat(code, playerId, name);
+    if (id !== playerId) {
+      setPlayerId(id); // took back our previous offline seat
+      setPlayerIdState(id);
+    }
     saveUsername(name);
     setUsername(name);
     setLobbyCode(code);
@@ -58,7 +65,7 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      enter(name, await createLobby());
+      await enter(name, await createLobby());
     } catch (e) {
       setError(e.message);
     }
@@ -71,12 +78,20 @@ export default function App() {
     setError(null);
     try {
       if (!(await fetchLobby(code))) throw new Error(`No lobby with code ${code}.`);
-      enter(name, code);
+      await enter(name, code);
     } catch (e) {
       setError(e.message);
     }
     setBusy(false);
   }
+
+  // Opening an invite link with a remembered username tries to join right away.
+  const autoJoined = useRef(false);
+  useEffect(() => {
+    if (autoJoined.current || !urlCode || !savedName) return;
+    autoJoined.current = true;
+    handleJoin(savedName, urlCode);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleLeave() {
     const code = lobbyCode;
@@ -112,7 +127,13 @@ export default function App() {
 
       <main className="main">
         {lobbyCode ? (
-          <LobbyRoom key={lobbyCode} code={lobbyCode} username={username} onLeave={handleLeave} />
+          <LobbyRoom
+            key={`${lobbyCode}:${playerId}`}
+            code={lobbyCode}
+            playerId={playerId}
+            username={username}
+            onLeave={handleLeave}
+          />
         ) : (
           <div className="empty-state">
             {error && <div className="error">{error}</div>}
@@ -130,7 +151,7 @@ export default function App() {
   );
 }
 
-function LobbyRoom({ code, username, onLeave }) {
+function LobbyRoom({ code, playerId, username, onLeave }) {
   const { lobby, players, online, me, error, loading, setLobby, refreshPlayers } = useLobby(code, playerId, username);
   const [showSettings, setShowSettings] = useState(false);
   const [starting, setStarting] = useState(false);

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { closeChannel, openChannel, supabase } from "./supabase";
 
 const LOBBIES = "codenames_lobbies";
 const PLAYERS = "codenames_players";
@@ -16,6 +16,21 @@ function randomCode() {
 
 export function normalizeCode(code) {
   return code.trim().toUpperCase();
+}
+
+// Usernames: trimmed, inner whitespace collapsed; compared case-insensitively.
+export function normalizeName(name) {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+const nameKey = (name) => normalizeName(name).toLowerCase();
+
+export const NAME_TAKEN = "NAME_TAKEN";
+
+function nameTakenError(name) {
+  const e = new Error(`Someone in this lobby is already called "${name}". Pick another username.`);
+  e.code = NAME_TAKEN;
+  return e;
 }
 
 export async function createLobby() {
@@ -49,8 +64,61 @@ export async function fetchPlayers(code) {
 export async function joinLobby(code, playerId, name) {
   const { error } = await supabase
     .from(PLAYERS)
-    .upsert({ lobby_code: code, player_id: playerId, name }, { onConflict: "lobby_code,player_id" });
-  if (error) throw new Error(error.message);
+    .upsert(
+      { lobby_code: code, player_id: playerId, name, last_active: new Date().toISOString() },
+      { onConflict: "lobby_code,player_id" }
+    );
+  if (error) {
+    // The only other unique constraint on this table is the per-lobby name.
+    if (error.code === "23505") throw nameTakenError(name);
+    throw new Error(error.message);
+  }
+}
+
+// Is this player currently connected to the lobby? Joins the lobby's presence
+// channel briefly (without announcing ourselves) and looks for them. If we
+// can't tell in time, assume they are online so nobody's seat gets taken.
+async function isPlayerOnline(code, playerId, timeoutMs = 4000) {
+  const topic = `lobby:${code}`;
+  const channel = await openChannel(topic, {
+    config: { presence: { key: `probe-${crypto.randomUUID()}` } },
+  });
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (online) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      closeChannel(topic, channel).then(() => resolve(online));
+    };
+    const timer = setTimeout(() => finish(true), timeoutMs);
+    channel
+      .on("presence", { event: "sync" }, () => finish(playerId in channel.presenceState()))
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") finish(true);
+      });
+  });
+}
+
+// Take a seat in a lobby under `name`. Returns the player id to use:
+// - your own id if the name is free (or already yours),
+// - the id of an OFFLINE player with that name, so rejoining after closing
+//   the tab gives you your old seat back (same team / spymaster role).
+// Throws a NAME_TAKEN error if an online player already has the name.
+export async function claimSeat(code, playerId, rawName) {
+  const name = normalizeName(rawName);
+  const players = await fetchPlayers(code);
+  const holder = players.find((p) => nameKey(p.name) === nameKey(name));
+
+  let id = playerId;
+  if (holder && holder.player_id !== playerId) {
+    if (await isPlayerOnline(code, holder.player_id)) throw nameTakenError(holder.name);
+    id = holder.player_id;
+    // Drop any other seat this tab had in the same lobby under a different name.
+    if (players.some((p) => p.player_id === playerId)) await leaveLobby(code, playerId);
+  }
+  await joinLobby(code, id, name);
+  return id;
 }
 
 export async function leaveLobby(code, playerId) {
@@ -65,7 +133,7 @@ export async function kickPlayer(code, playerId) {
 export async function setSeat(code, playerId, team, spymaster) {
   const { error } = await supabase
     .from(PLAYERS)
-    .update({ team, is_spymaster: !!team && spymaster })
+    .update({ team, is_spymaster: !!team && spymaster, last_active: new Date().toISOString() })
     .eq("lobby_code", code)
     .eq("player_id", playerId);
   if (error) {

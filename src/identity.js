@@ -15,6 +15,11 @@ export function getPlayerId() {
   return id;
 }
 
+// Used when rejoining a lobby to take back your previous (offline) seat.
+export function setPlayerId(id) {
+  sessionStorage.setItem(ID_KEY, id);
+}
+
 export function getSavedUsername() {
   return localStorage.getItem(NAME_KEY) || "";
 }
