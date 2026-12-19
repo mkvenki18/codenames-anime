@@ -24,7 +24,7 @@ export default function NewGameModal({ onConfirm, onClose }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>New game</h2>
+        <h2>Game settings</h2>
         <p className="modal-sub">Choose the period you want anime characters from.</p>
 
         <div className="year-inputs">
@@ -97,10 +97,9 @@ export default function NewGameModal({ onConfirm, onClose }) {
         <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={handleConfirm}>
-            Generate grid
+            Start game
           </button>
         </div>
-       <p className="modal-note">When the grid is generated, share the <span className="gold">game ID</span> to other player so that they can join.</p>
 
       </div>
     </div>

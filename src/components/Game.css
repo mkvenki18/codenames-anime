@@ -1,0 +1,138 @@
+.game {
+  width: 100%;
+  max-width: 1280px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--text);
+}
+
+.team-bg-blue { background: var(--blue-dim); border: 2px solid var(--blue); }
+.team-bg-red  { background: var(--red-dim);  border: 2px solid var(--red); }
+
+/* ── Turn banner / game over ── */
+.turn-banner, .game-over {
+  border-radius: 14px;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  text-align: center;
+}
+.turn-status { font-size: 16px; font-weight: 600; }
+.turn-clue { display: flex; align-items: center; gap: 10px; }
+.clue-word {
+  background: #fff;
+  color: #1a1a1a;
+  font-weight: 700;
+  font-size: 18px;
+  padding: 4px 14px;
+  border-radius: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.clue-count {
+  background: var(--gold);
+  color: #1a1200;
+  font-weight: 700;
+  font-size: 18px;
+  padding: 4px 12px;
+  border-radius: 8px;
+}
+.guesses-left { font-size: 13px; opacity: 0.85; }
+.spectator-note { font-size: 13px; opacity: 0.8; font-style: italic; }
+
+.clue-form { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.clue-input, .clue-number {
+  background: var(--surface);
+  border: 1px solid #3a3a4a;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: "Inter", sans-serif;
+  font-size: 16px;
+  padding: 8px 12px;
+}
+.clue-input { width: 220px; }
+.clue-input:focus, .clue-number:focus { outline: none; border-color: var(--gold); }
+
+.game-over { flex-direction: column; gap: 10px; padding: 20px; }
+.game-over-title { font-size: 28px; font-weight: 700; }
+.game-over-reason { font-size: 15px; opacity: 0.85; }
+
+/* ── Body ── */
+.game-body {
+  display: grid;
+  grid-template-columns: 170px 1fr 170px;
+  gap: 16px;
+  align-items: start;
+}
+.game-center { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.mark-hint { font-size: 12px; color: #777; }
+
+@media (max-width: 900px) {
+  .game-body { grid-template-columns: 1fr 1fr; }
+  .game-center { grid-column: 1 / -1; grid-row: 1; }
+}
+
+.team-panel {
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0.75;
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+.team-panel.team-blue { background: var(--blue-dim); border: 2px solid var(--blue); }
+.team-panel.team-red  { background: var(--red-dim);  border: 2px solid var(--red); }
+.team-panel.active { opacity: 1; box-shadow: 0 0 0 3px var(--gold); }
+.team-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 700;
+  font-size: 16px;
+}
+.team-remaining { font-size: 30px; }
+.team-panel h4 {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  opacity: 0.7;
+  margin-top: 4px;
+}
+.team-panel ul { list-style: none; font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
+.team-panel li.offline { opacity: 0.5; }
+
+/* ── Log ── */
+.game-log {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 16px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.game-log h4 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  opacity: 0.7;
+  margin-bottom: 6px;
+}
+.game-log ol { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.log-team { font-weight: 600; }
+.log-blue { color: #7eb8f7; }
+.log-red  { color: #f7857b; }
+.log-color {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.color-chip-blue  { background: var(--blue); }
+.color-chip-red   { background: var(--red); }
+.color-chip-white { background: #d4cfc4; }
+.color-chip-black { background: #000; border: 1px solid #888; }

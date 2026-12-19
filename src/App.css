@@ -193,3 +193,59 @@ body {
   font-size: 14px;
   margin-bottom: 16px;
 }
+
+/* ── Lobby flow ── */
+.room {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.room > .error { cursor: pointer; }
+
+.header-user { color: var(--text); font-size: 14px; font-weight: 500; }
+
+.home .empty-title { font-size: 72px; }
+.home-card {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 28px;
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.home-card .join-input { max-width: none; }
+.field-label {
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  align-self: flex-start;
+}
+.home-divider {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  opacity: 0.55;
+  font-size: 12px;
+}
+.home-divider::before, .home-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+}
+.join-row { display: flex; gap: 8px; width: 100%; }
+.join-row .join-input { flex: 1; min-width: 0; font-size: 18px; letter-spacing: 0.15em; }
+.home-card .hint { font-size: 12px; color: var(--text); opacity: 0.6; }
+
+@media (max-width: 700px) {
+  .home .empty-title { font-size: 44px; }
+}

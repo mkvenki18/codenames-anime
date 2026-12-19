@@ -1,13 +1,31 @@
 import "./Card.css";
 
-export default function Card({ character, color, revealed, isSpymaster, onClick }) {
+export default function Card({
+  character,
+  color,
+  revealed,
+  showColor,
+  markers = [],
+  clickable,
+  markable,
+  onClick,
+  onMark,
+}) {
+  function handleContextMenu(e) {
+    e.preventDefault();
+    if (markable) onMark();
+  }
+
   return (
     <div
-      className={`card-wrapper ${revealed ? "revealed" : ""}`}
-      onClick={!revealed ? onClick : undefined}
+      className={`card-wrapper ${revealed ? "revealed" : ""} ${clickable ? "clickable" : "locked"} ${
+        markers.length ? "marked" : ""
+      }`}
+      onClick={clickable ? onClick : undefined}
+      onContextMenu={handleContextMenu}
     >
       <div className={`card-inner ${revealed ? `flipped color-${color}` : ""}`}>
-        {/* Face avant — personnage */}
+        {/* Front: character */}
         <div className="card-front">
           <div className="card-img-wrap">
             <img
@@ -16,7 +34,14 @@ export default function Card({ character, color, revealed, isSpymaster, onClick 
               loading="lazy"
               onError={(e) => { e.target.style.opacity = 0.3; }}
             />
-            {isSpymaster && <div className={`color-tint tint-${color}`} />}
+            {showColor && <div className={`color-tint tint-${color}`} />}
+            {markers.length > 0 && (
+              <div className="card-markers">
+                {markers.map((name, i) => (
+                  <span key={i} className="card-marker">{name}</span>
+                ))}
+              </div>
+            )}
           </div>
           <div className="card-info">
             <span className="card-name">{character.name}</span>
@@ -24,16 +49,12 @@ export default function Card({ character, color, revealed, isSpymaster, onClick 
           </div>
         </div>
 
-        {/* Face arrière — couleur révélée */}
+        {/* Back: revealed color */}
         <div className={`card-back color-${color}`}>
           <div className="card-img-wrap">
-            <img
-              src={character.image_url}
-              alt={character.name}
-              loading="lazy"
-            />
+            <img src={character.image_url} alt={character.name} loading="lazy" />
             <div className={`color-tint tint-${color}`} />
-            {isSpymaster && <span className="card-revealed-tag">Revealed</span>}
+            {showColor && <span className="card-revealed-tag">Revealed</span>}
           </div>
           <div className="card-info">
             <span className="card-name">{character.name}</span>
@@ -44,5 +65,3 @@ export default function Card({ character, color, revealed, isSpymaster, onClick 
     </div>
   );
 }
-
-

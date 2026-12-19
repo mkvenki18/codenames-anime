@@ -1,310 +1,256 @@
-import { useState, useEffect, useCallback } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { useState } from "react";
 import { generateGame } from "./generateGame";
-import Grid from "./components/Grid";
+import { getPlayerId, getSavedUsername, saveUsername } from "./identity";
+import {
+  createLobby,
+  fetchLobby,
+  kickPlayer,
+  leaveLobby,
+  mutateLobby,
+  normalizeCode,
+  setSeat,
+} from "./lobbyApi";
+import { useLobby } from "./useLobby";
+import {
+  createGameState,
+  endGuessing,
+  giveClue,
+  revealCard,
+  toggleMark,
+} from "./gameLogic";
+import Home from "./components/Home";
+import Lobby, { startProblems } from "./components/Lobby";
+import Game from "./components/Game";
 import NewGameModal from "./components/NewGameModal";
 import "./App.css";
 
-const supabase = createClient(
-  import.meta.env.VITE_PUBLIC_SUPABASE_URL,
-  import.meta.env.VITE_PUBLIC_SUPABASE_ANON_KEY
-);
+const playerId = getPlayerId();
+
+function readLobbyFromUrl() {
+  const code = new URLSearchParams(window.location.search).get("lobby");
+  return code ? normalizeCode(code) : "";
+}
+
+function setLobbyInUrl(code) {
+  const url = new URL(window.location);
+  url.search = "";
+  if (code) url.searchParams.set("lobby", code);
+  window.history.replaceState({}, "", url);
+}
 
 export default function App() {
-  const [game, setGame] = useState(null);
-  const [isSpymaster, setIsSpymaster] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const urlCode = readLobbyFromUrl();
+  const savedName = getSavedUsername();
+  // Opening an invite link with a remembered username drops you straight in.
+  const [username, setUsername] = useState(urlCode && savedName ? savedName : "");
+  const [lobbyCode, setLobbyCode] = useState(urlCode && savedName ? urlCode : "");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [showModal, setShowModal] = useState(false);
-  const [joinMode, setJoinMode] = useState(null); // 'player' | 'blue' | 'red' | null
-  const [joinGameId, setJoinGameId] = useState("");
 
-  // Charger une partie depuis l'URL (?game=4f67&spy=1)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const gameId = params.get("game");
-    const spy = params.get("spy");
-
-    if (gameId) {
-      loadGame(gameId);
-      if (spy === "1") {
-        setIsSpymaster(true);
-      }
-    }
-  }, []);
-
-  // Realtime : sync des cases révélées
-  useEffect(() => {
-    if (!game) return;
-
-    const channel = supabase
-      .channel(`game:${game.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "codenames_games",
-          filter: `id=eq.${game.id}`,
-        },
-        (payload) => {
-          setGame((prev) => ({ ...prev, revealed: payload.new.revealed }));
-        }
-      )
-      .subscribe();
-
-    return () => supabase.removeChannel(channel);
-  }, [game?.id]);
-
-  async function loadGame(id) {
-    setLoading(true);
-    setError(null);
-    const { data, error } = await supabase
-      .from("codenames_games")
-      .select("*")
-      .eq("id", id)
-      .single();
-
-    if (error || !data) {
-      setError("Game could not be found.");
-    } else {
-      setGame(data);
-    }
-    setLoading(false);
+  function enter(name, code) {
+    saveUsername(name);
+    setUsername(name);
+    setLobbyCode(code);
+    setLobbyInUrl(code);
   }
 
-  async function handleJoinSubmit() {
-    if (!joinGameId.trim()) return;
-
-    const isSpy = joinMode === "spymaster";
-
-    await loadGame(joinGameId.trim());
-
-    setIsSpymaster(isSpy);
-
-    const url = new URL(window.location);
-    url.searchParams.set("game", joinGameId.trim());
-    if (isSpy) {
-      url.searchParams.set("spy", "1");
-    } else {
-      url.searchParams.delete("spy");
-    }
-    window.history.pushState({}, "", url);
-
-    setJoinMode(null);
-    setJoinGameId("");
-  }
-
-  async function handleNewGame({ yearStart, yearEnd, difficulty }) {
-    setLoading(true);
+  async function handleCreate(name) {
+    setBusy(true);
     setError(null);
-    setShowModal(false);
-
     try {
-      const gameData = await generateGame(yearStart, yearEnd, difficulty);
-      const { data, error } = await supabase
-        .from("codenames_games")
-        .insert(gameData)
-        .select("*")
-        .single();
-
-      if (error) throw new Error(error.message);
-
-      setGame(data);
-      setIsSpymaster(false);
-
-      // Mettre à jour l'URL
-      const url = new URL(window.location);
-      url.searchParams.set("game", data.id);
-      url.searchParams.delete("spy");
-      window.history.pushState({}, "", url);
+      enter(name, await createLobby());
     } catch (e) {
       setError(e.message);
     }
-    setLoading(false);
+    setBusy(false);
   }
 
-  async function handleReveal(index) {
-    if (!game || game.revealed[index]) return;
-
-    const newRevealed = [...game.revealed];
-    newRevealed[index] = true;
-
-    const { error } = await supabase
-      .from("codenames_games")
-      .update({ revealed: newRevealed })
-      .eq("id", game.id);
-
-    if (!error) {
-      setGame((prev) => ({ ...prev, revealed: newRevealed }));
-    }
-  }
-
-  function joinAsSpymaster() {
-    if (!game) return;
-    setIsSpymaster(true);
-
-    const url = new URL(window.location);
-    url.searchParams.set("spy", "1");
-    window.history.pushState({}, "", url);
-  }
-
-  function copySpymasterLink() {
-    const url = new URL(window.location);
-    url.searchParams.set("game", game.id);
-    url.searchParams.set("spy", "1");
-    navigator.clipboard.writeText(url.toString());
-  }
-
-  function goHome() {
-    setGame(null);
-    setIsSpymaster(false);
+  async function handleJoin(name, rawCode) {
+    const code = normalizeCode(rawCode);
+    setBusy(true);
     setError(null);
-    setJoinMode(null);
-    setJoinGameId("");
- 
-    const url = new URL(window.location);
-    url.searchParams.delete("game");
-    url.searchParams.delete("spy");
-    window.history.pushState({}, "", url);
+    try {
+      if (!(await fetchLobby(code))) throw new Error(`No lobby with code ${code}.`);
+      enter(name, code);
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
   }
 
-  const redCount = game
-    ? game.grid_colors.filter((c, i) => c === "red" && !game.revealed[i]).length
-    : 9;
-  const blueCount = game
-    ? game.grid_colors.filter((c, i) => c === "blue" && !game.revealed[i]).length
-    : 8;
+  async function handleLeave() {
+    const code = lobbyCode;
+    // Unmount the lobby first so its subscription doesn't re-add us.
+    setLobbyCode("");
+    setLobbyInUrl("");
+    if (code) await leaveLobby(code, playerId);
+  }
 
   return (
     <div className="app">
       <header className="header">
         <div className="header-left">
-          <h1 className="logo" onClick={goHome} style={{ cursor: "pointer" }}>
+          <h1 className="logo">
             <span className="logo-jp">Anime</span>
             <span className="logo-en">Codenames</span>
           </h1>
-          {game && (
+          {lobbyCode && (
             <div className="game-id">
-              Game ID <strong>{game.id}</strong>
-              <span className="year-range">
-                {game.year_start}–{game.year_end}
-              </span>
-              {game.difficulty && (
-                <span className="year-range">{game.difficulty}</span>
-              )}
+              Lobby <strong>{lobbyCode}</strong>
             </div>
           )}
         </div>
-
-        <div className="header-right">
-          {game && (
-            <>
-              <div className="score-pills">
-                Remaining: 
-                <span className="pill pill-blue">🔵 {blueCount}</span>
-                <span className="pill pill-red">🔴 {redCount}</span>
-              </div>
-              {!isSpymaster && (
-                <button className="btn btn-ghost" onClick={() => joinAsSpymaster()}>
-                  Change to Spymaster 🔍
-                </button>
-              )}
-              {isSpymaster && (
-                <div className="spy-buttons">
-                  <button
-                    className="btn btn-ghost"
-                    onClick={() => copySpymasterLink()}
-                  >
-                    📋 Copy Spymaster link
-                  </button>
-                  <span className="spy-badge spy-badge-blue">
-                    Spymaster 🔍
-                  </span>
-                </div>
-              )}
-            </>
-          )}
-          <button
-            className="btn btn-primary"
-            onClick={() => setShowModal(true)}
-            disabled={loading}
-          >
-            {loading ? "Loading…" : "New game"}
-          </button>
-        </div>
+        {lobbyCode && (
+          <div className="header-right">
+            <span className="header-user">👤 {username}</span>
+            <button className="btn btn-ghost" onClick={handleLeave}>
+              Leave lobby
+            </button>
+          </div>
+        )}
       </header>
 
       <main className="main">
-        {error && <div className="error">{error}</div>}
-
-        {!game && !loading && !joinMode && (
+        {lobbyCode ? (
+          <LobbyRoom key={lobbyCode} code={lobbyCode} username={username} onLeave={handleLeave} />
+        ) : (
           <div className="empty-state">
-            <div className="empty-title"><span className="gold">Anime</span> Codenames</div>
-            <button className="btn btn-primary btn-lg" onClick={() => setShowModal(true)}>
-              Create new game
-            </button>
-            <div className="spy-buttons">
-              <button className="btn btn-ghost" onClick={() => setJoinMode("player")}>
-                Join game
-              </button>
-              <button className="btn btn-ghost" onClick={() => setJoinMode("spymaster")}>
-                Join game as Spymaster
-              </button>
-            </div>
-          </div>
-        )}
-
-        {!game && !loading && joinMode && (
-          <div className="empty-state">
-            <div className="empty-title"><span className="gold">Anime</span> Codenames</div>
-            <p>
-              {joinMode === "player" && (<>Input the game ID to join.<br/>You will guess characters based on spymaster's hints.</>)}
-              {joinMode === "spymaster" && (<>Input the game ID to join as spymaster.<br/>You will see the card colors and make other players guess.</>)}
-            </p>
-            <input
-              type="text"
-              className="join-input"
-              placeholder="ex: 4f67"
-              value={joinGameId}
-              onChange={(e) => setJoinGameId(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleJoinSubmit()}
-              autoFocus
+            {error && <div className="error">{error}</div>}
+            <Home
+              initialName={savedName}
+              initialCode={urlCode}
+              busy={busy}
+              onCreate={handleCreate}
+              onJoin={handleJoin}
             />
-            <div className="spy-buttons">
-              <button className="btn btn-ghost" onClick={() => { setJoinMode(null); setJoinGameId(""); }}>
-                Back
-              </button>
-              <button className="btn btn-primary" onClick={handleJoinSubmit}>
-                OK
-              </button>
-            </div>
           </div>
-        )}
-
-        {loading && (
-          <div className="empty-state">
-            <div className="empty-kanji spin">⏳</div>
-            <p>We are loading the grid…</p>
-          </div>
-        )}
-
-        {game && !loading && (
-          <Grid
-            characters={game.characters}
-            colors={game.grid_colors}
-            revealed={game.revealed}
-            isSpymaster={isSpymaster}
-            onReveal={handleReveal}
-          />
         )}
       </main>
+    </div>
+  );
+}
 
-      {showModal && (
-        <NewGameModal
-          onConfirm={handleNewGame}
-          onClose={() => setShowModal(false)}
+function LobbyRoom({ code, username, onLeave }) {
+  const { lobby, players, online, me, error, loading, setLobby, refreshPlayers } = useLobby(code, playerId, username);
+  const [showSettings, setShowSettings] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
+
+  async function run(fn) {
+    setActionError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setActionError(e.message);
+    }
+  }
+
+  // Apply a gameLogic move to the shared game, retrying if someone else wrote first.
+  async function play(move) {
+    if (busy) return;
+    setBusy(true);
+    await run(async () => {
+      let moveError = null;
+      const row = await mutateLobby(code, (current) => {
+        if (current.status !== "playing" || !current.game) return null;
+        try {
+          const next = move(current.game);
+          return next === current.game ? null : { game: next };
+        } catch (e) {
+          moveError = e; // e.g. the turn just changed under us
+          return null;
+        }
+      });
+      setLobby(row);
+      if (moveError) throw moveError;
+    });
+    setBusy(false);
+  }
+
+  async function handleStart({ yearStart, yearEnd, difficulty }) {
+    setShowSettings(false);
+    setStarting(true);
+    await run(async () => {
+      const generated = await generateGame(yearStart, yearEnd, difficulty);
+      const startingTeam = Math.random() < 0.5 ? "blue" : "red";
+      const row = await mutateLobby(code, (current) =>
+        current.status === "playing"
+          ? null // someone else started first
+          : { status: "playing", game: createGameState(generated, startingTeam) }
+      );
+      setLobby(row);
+    });
+    setStarting(false);
+  }
+
+  async function handleBackToLobby() {
+    setBusy(true);
+    await run(async () => {
+      const row = await mutateLobby(code, (current) =>
+        current.status === "lobby" ? null : { status: "lobby", game: null }
+      );
+      setLobby(row);
+    });
+    setBusy(false);
+  }
+
+  if (error) {
+    return (
+      <div className="empty-state">
+        <div className="error">{error}</div>
+        <button className="btn btn-primary" onClick={onLeave}>Back to home</button>
+      </div>
+    );
+  }
+
+  if (loading || !lobby) {
+    return (
+      <div className="empty-state">
+        <div className="empty-kanji spin">⏳</div>
+        <p>Joining lobby…</p>
+      </div>
+    );
+  }
+
+  const playing = lobby.status === "playing" && lobby.game;
+
+  return (
+    <div className="room">
+      {actionError && (
+        <div className="error" onClick={() => setActionError(null)}>
+          {actionError}
+        </div>
+      )}
+
+      {playing ? (
+        <Game
+          game={lobby.game}
+          players={players}
+          online={online}
+          me={me}
+          busy={busy}
+          onClue={(word, number) => play((g) => giveClue(g, me, word, number))}
+          onReveal={(i) => play((g) => revealCard(g, me, i))}
+          onMark={(i) => play((g) => toggleMark(g, me, i))}
+          onEndGuessing={() => play((g) => endGuessing(g, me))}
+          onBackToLobby={handleBackToLobby}
         />
+      ) : (
+        <Lobby
+          code={code}
+          players={players}
+          online={online}
+          me={me}
+          starting={starting}
+          onSeat={(team, spy) => run(() => setSeat(code, playerId, team, spy).finally(refreshPlayers))}
+          onKick={(id) => run(() => kickPlayer(code, id).finally(refreshPlayers))}
+          onStart={() => startProblems(players).length === 0 && setShowSettings(true)}
+        />
+      )}
+
+      {showSettings && (
+        <NewGameModal onConfirm={handleStart} onClose={() => setShowSettings(false)} />
       )}
     </div>
   );
