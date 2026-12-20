@@ -2,7 +2,7 @@
 
 A browser-based, anime-themed twist on Codenames. Instead of word cards, players guess characters pulled live from [AniList](https://anilist.co), based on a chosen year range. One team plays Blue, one plays Red, and a Spymaster from either side can see which characters belong to which team.
 
-🔗 **Play it here:** https://hewigkeyt.github.io/codenames-anime
+🔗 **Play it here:** https://mkvenki18.github.io/codenames-anime/
 
 ## How it works
 
