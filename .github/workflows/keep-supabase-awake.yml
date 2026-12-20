@@ -1,0 +1,41 @@
+# Supabase pauses free projects after ~7 days without API requests.
+# This makes one small read query every 3 days so the database stays awake.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 9 */3 * *" # 09:17 UTC every 3rd day of the month
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+permissions:
+  actions: write # for the re-enable step below
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the database
+        env:
+          # Set these in GitHub: Settings > Secrets and variables > Actions.
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_KEY repository secrets."
+            exit 1
+          fi
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/codenames_lobbies?select=code&limit=1" \
+            -H "apikey: $SUPABASE_KEY")
+          echo "Supabase responded with HTTP $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::Supabase did not answer normally. If it says the project is paused, restore it in the Supabase dashboard."
+            exit 1
+          fi
+
+      # GitHub turns off scheduled workflows in repos with no activity for 60 days.
+      # Re-enabling it on every run keeps this schedule from being switched off.
+      - name: Keep this schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable keep-supabase-awake.yml --repo "$GITHUB_REPOSITORY"
