@@ -54,7 +54,8 @@ export async function fetchPlayers(code) {
     .from(PLAYERS)
     .select("*")
     .eq("lobby_code", code)
-    .order("joined_at");
+    .order("joined_at")
+    .order("player_id");
   if (error) throw new Error(error.message);
   return data;
 }

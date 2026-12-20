@@ -6,6 +6,12 @@ const TEAMS = [
   { id: "red", label: "Red team", emoji: "🔴" },
 ];
 
+// The host is the earliest player still in the lobby: the creator, or whoever
+// joined next if the creator left / was removed. Players come sorted by join time.
+export function getHostId(players) {
+  return players[0]?.player_id ?? null;
+}
+
 export function startProblems(players) {
   const problems = [];
   for (const { id, label } of TEAMS) {
@@ -16,13 +22,14 @@ export function startProblems(players) {
   return problems;
 }
 
-function PlayerName({ player, me, online, onKick }) {
+function PlayerName({ player, me, online, hostId, onKick }) {
   const isOnline = online.has(player.player_id);
   return (
     <li className={`lobby-player ${isOnline ? "" : "offline"}`}>
       <span className={`dot ${isOnline ? "on" : ""}`} title={isOnline ? "Online" : "Offline"} />
       <span className="lobby-player-name">
         {player.name}
+        {player.player_id === hostId && <span className="host-badge" title="Host">👑</span>}
         {player.player_id === me?.player_id && <span className="you"> (you)</span>}
       </span>
       {!isOnline && player.player_id !== me?.player_id && (
@@ -38,6 +45,12 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
   const [copied, setCopied] = useState(false);
   const problems = startProblems(players);
   const spectators = players.filter((p) => !p.team);
+  const hostId = getHostId(players);
+  const host = players.find((p) => p.player_id === hostId);
+  const iAmHost = !!me && me.player_id === hostId;
+  const seat = (p) => (
+    <PlayerName key={p.player_id} player={p} me={me} online={online} hostId={hostId} onKick={onKick} />
+  );
 
   function copyInvite() {
     const url = new URL(window.location);
@@ -73,7 +86,7 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
               <div className="lobby-role">
                 <h3>Spymaster</h3>
                 {spymaster ? (
-                  <ul><PlayerName player={spymaster} me={me} online={online} onKick={onKick} /></ul>
+                  <ul>{seat(spymaster)}</ul>
                 ) : (
                   <p className="empty-seat">Empty</p>
                 )}
@@ -87,11 +100,7 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
               <div className="lobby-role">
                 <h3>Operatives</h3>
                 {operatives.length ? (
-                  <ul>
-                    {operatives.map((p) => (
-                      <PlayerName key={p.player_id} player={p} me={me} online={online} onKick={onKick} />
-                    ))}
-                  </ul>
+                  <ul>{operatives.map(seat)}</ul>
                 ) : (
                   <p className="empty-seat">Nobody yet</p>
                 )}
@@ -109,11 +118,7 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
       <section className="lobby-spectators">
         <h3>Not on a team</h3>
         {spectators.length ? (
-          <ul>
-            {spectators.map((p) => (
-              <PlayerName key={p.player_id} player={p} me={me} online={online} onKick={onKick} />
-            ))}
-          </ul>
+          <ul>{spectators.map(seat)}</ul>
         ) : (
           <p className="empty-seat">Everyone has picked a team</p>
         )}
@@ -125,13 +130,19 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
       </section>
 
       <div className="lobby-start">
-        <button
-          className="btn btn-primary btn-lg"
-          disabled={problems.length > 0 || starting}
-          onClick={onStart}
-        >
-          {starting ? "Generating board…" : "Start game"}
-        </button>
+        {iAmHost ? (
+          <button
+            className="btn btn-primary btn-lg"
+            disabled={problems.length > 0 || starting}
+            onClick={onStart}
+          >
+            {starting ? "Generating board…" : "Start game"}
+          </button>
+        ) : (
+          <p className="waiting-host">
+            Waiting for <strong>{host?.name ?? "the host"}</strong> 👑 to start the game…
+          </p>
+        )}
         {problems.length > 0 && (
           <ul className="lobby-problems">
             {problems.map((p) => <li key={p}>{p}</li>)}

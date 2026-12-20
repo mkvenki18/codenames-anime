@@ -21,7 +21,7 @@ import {
   toggleMark,
 } from "./gameLogic";
 import Home from "./components/Home";
-import Lobby, { startProblems } from "./components/Lobby";
+import Lobby, { getHostId, startProblems } from "./components/Lobby";
 import Game from "./components/Game";
 import NewGameModal from "./components/NewGameModal";
 import "./App.css";
@@ -189,8 +189,14 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
     setBusy(false);
   }
 
+  const isHost = getHostId(players) === playerId;
+
   async function handleStart({ yearStart, yearEnd, difficulty }) {
     setShowSettings(false);
+    if (!isHost) {
+      setActionError("Only the host can start the game.");
+      return;
+    }
     setStarting(true);
     await run(async () => {
       const generated = await generateGame(yearStart, yearEnd, difficulty);
@@ -266,11 +272,11 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
           starting={starting}
           onSeat={(team, spy) => run(() => setSeat(code, playerId, team, spy).finally(refreshPlayers))}
           onKick={(id) => run(() => kickPlayer(code, id).finally(refreshPlayers))}
-          onStart={() => startProblems(players).length === 0 && setShowSettings(true)}
+          onStart={() => isHost && startProblems(players).length === 0 && setShowSettings(true)}
         />
       )}
 
-      {showSettings && (
+      {showSettings && isHost && (
         <NewGameModal onConfirm={handleStart} onClose={() => setShowSettings(false)} />
       )}
     </div>
