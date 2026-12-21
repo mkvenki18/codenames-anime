@@ -130,6 +130,50 @@ export async function kickPlayer(code, playerId) {
   return leaveLobby(code, playerId);
 }
 
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Host action: shuffle the given (online) players into two even teams with a
+// random spymaster each. Everyone else in the lobby ends up without a team.
+export async function randomizeTeams(code, playerIds) {
+  const order = shuffle(playerIds);
+  const half = Math.random() < 0.5 ? Math.ceil(order.length / 2) : Math.floor(order.length / 2);
+  const teams = { blue: order.slice(0, half), red: order.slice(half) };
+  const now = new Date().toISOString();
+
+  // 1. Clear every spymaster seat and team first, so the one-spymaster-per-team
+  //    rule can't trip while seats are being reassigned.
+  const { error } = await supabase
+    .from(PLAYERS)
+    .update({ team: null, is_spymaster: false })
+    .eq("lobby_code", code);
+  if (error) throw new Error(error.message);
+
+  // 2. Seat everyone. The first player of each team (random, since the order
+  //    is shuffled) is spymaster, as long as the team has someone to guess.
+  const updates = [];
+  for (const [team, ids] of Object.entries(teams)) {
+    ids.forEach((id, i) => {
+      updates.push(
+        supabase
+          .from(PLAYERS)
+          .update({ team, is_spymaster: i === 0 && ids.length >= 2, last_active: now })
+          .eq("lobby_code", code)
+          .eq("player_id", id)
+      );
+    });
+  }
+  const results = await Promise.all(updates);
+  const failed = results.find((r) => r.error);
+  if (failed) throw new Error(failed.error.message);
+}
+
 // team: 'blue' | 'red' | null ; spymaster: boolean
 export async function setSeat(code, playerId, team, spymaster) {
   const { error } = await supabase

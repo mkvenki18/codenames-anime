@@ -9,6 +9,7 @@ import {
   leaveLobby,
   mutateLobby,
   normalizeCode,
+  randomizeTeams,
   normalizeName,
   setSeat,
 } from "./lobbyApi";
@@ -155,6 +156,7 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
   const { lobby, players, online, me, error, loading, setLobby, refreshPlayers } = useLobby(code, playerId, username);
   const [showSettings, setShowSettings] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [randomizing, setRandomizing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
@@ -212,6 +214,14 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
       setLobby(row);
     });
     setStarting(false);
+  }
+
+  async function handleRandomize() {
+    if (!isHost) return;
+    setRandomizing(true);
+    const onlineIds = players.map((p) => p.player_id).filter((id) => online.has(id));
+    await run(() => randomizeTeams(code, onlineIds).finally(refreshPlayers));
+    setRandomizing(false);
   }
 
   async function handleBackToLobby() {
@@ -273,6 +283,8 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
           online={online}
           me={me}
           starting={starting}
+          randomizing={randomizing}
+          onRandomize={handleRandomize}
           onSeat={(team, spy) => run(() => setSeat(code, playerId, team, spy).finally(refreshPlayers))}
           onKick={(id) => run(() => kickPlayer(code, id).finally(refreshPlayers))}
           onStart={() => isHost && startProblems(players).length === 0 && setShowSettings(true)}

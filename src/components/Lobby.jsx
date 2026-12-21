@@ -41,7 +41,18 @@ function PlayerName({ player, me, online, hostId, onKick }) {
   );
 }
 
-export default function Lobby({ code, players, online, me, starting, onSeat, onKick, onStart }) {
+export default function Lobby({
+  code,
+  players,
+  online,
+  me,
+  starting,
+  randomizing,
+  onSeat,
+  onKick,
+  onStart,
+  onRandomize,
+}) {
   const [copied, setCopied] = useState(false);
   const problems = startProblems(players);
   const spectators = players.filter((p) => !p.team);
@@ -131,13 +142,23 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
 
       <div className="lobby-start">
         {iAmHost ? (
-          <button
-            className="btn btn-primary btn-lg"
-            disabled={problems.length > 0 || starting}
-            onClick={onStart}
-          >
-            {starting || "Start game"}
-          </button>
+          <div className="host-actions">
+            <button
+              className="btn btn-ghost btn-lg"
+              disabled={randomizing || !!starting}
+              onClick={onRandomize}
+              title="Shuffle everyone online into two teams with a random spymaster each"
+            >
+              {randomizing ? "Shuffling…" : "🔀 Randomize teams"}
+            </button>
+            <button
+              className="btn btn-primary btn-lg"
+              disabled={problems.length > 0 || !!starting || randomizing}
+              onClick={onStart}
+            >
+              {starting || "Start game"}
+            </button>
+          </div>
         ) : (
           <p className="waiting-host">
             Waiting for <strong>{host?.name ?? "the host"}</strong> 👑 to start the game…

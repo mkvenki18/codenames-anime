@@ -108,3 +108,4 @@
 
 .host-badge { margin-left: 6px; font-size: 13px; }
 .waiting-host { font-size: 15px; color: #555; }
+.host-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
