@@ -137,7 +137,18 @@ const DIFFICULTY_SETTINGS = {
 
 const MAX_PAGES_TO_FETCH = 12; // safety cap so we never hammer the API too hard
 
-function shuffle(arr) {
+// 9 blue, 8 red, 7 neutral, 1 assassin, in random positions. (createGameState
+// swaps blue/red when red starts, so the starting team always has 9.)
+export function boardColors() {
+  return shuffle([
+    ...Array(9).fill("blue"),
+    ...Array(8).fill("red"),
+    ...Array(7).fill("white"),
+    "black",
+  ]);
+}
+
+export function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -283,12 +294,7 @@ async function buildGame(yearStart, yearEnd, difficulty, franchiseId, characterP
   const selected = shuffle(characters).slice(0, 25);
 
   // 7. Generate colors: 9 blue, 8 red, 7 white, 1 black
-  const colors = shuffle([
-    ...Array(9).fill("blue"),
-    ...Array(8).fill("red"),
-    ...Array(7).fill("white"),
-    "black",
-  ]);
+  const colors = boardColors();
 
   return {
     year_start:  franchise ? null : yearStart,

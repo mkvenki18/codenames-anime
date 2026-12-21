@@ -1,5 +1,7 @@
 import "./Card.css";
 
+// `character` is an anime character or, in Books mode, a book:
+// { name, image_url, subtitle } (older anime boards use anime_title instead of subtitle).
 export default function Card({
   character,
   color,
@@ -45,7 +47,7 @@ export default function Card({
           </div>
           <div className="card-info">
             <span className="card-name">{character.name}</span>
-            <span className="card-anime">{character.anime_title}</span>
+            <span className="card-anime">{character.subtitle ?? character.anime_title}</span>
           </div>
         </div>
 
@@ -58,7 +60,7 @@ export default function Card({
           </div>
           <div className="card-info">
             <span className="card-name">{character.name}</span>
-            <span className="card-anime">{character.anime_title}</span>
+            <span className="card-anime">{character.subtitle ?? character.anime_title}</span>
           </div>
         </div>
       </div>

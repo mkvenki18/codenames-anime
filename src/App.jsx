@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { generateGame } from "./generateGame";
+import { generateBooks } from "./generateBooks";
 import { getPlayerId, getSavedUsername, saveUsername, setPlayerId } from "./identity";
 import {
   claimSeat,
@@ -193,7 +194,16 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
 
   const isHost = getHostId(players) === playerId;
 
-  async function handleStart({ yearStart, yearEnd, difficulty, franchise, characterPool }) {
+  async function handleStart({
+    category,
+    yearStart,
+    yearEnd,
+    difficulty,
+    franchise,
+    characterPool,
+    genre,
+    bookPool,
+  }) {
     setShowSettings(false);
     if (!isHost) {
       setActionError("Only the host can start the game.");
@@ -201,10 +211,13 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
     }
     setStarting("Generating board…");
     await run(async () => {
-      const generated = await generateGame(yearStart, yearEnd, difficulty, franchise, characterPool, {
-        onWait: (s) =>
-          setStarting(s > 0 ? `AniList is busy, retrying in ${s}s…` : "Generating board…"),
-      });
+      const source = category === "books" ? "Open Library" : "AniList";
+      const onWait = (s) =>
+        setStarting(s > 0 ? `${source} is busy, retrying in ${s}s…` : "Generating board…");
+      const generated =
+        category === "books"
+          ? await generateBooks(genre, bookPool, { onWait })
+          : await generateGame(yearStart, yearEnd, difficulty, franchise, characterPool, { onWait });
       const startingTeam = Math.random() < 0.5 ? "blue" : "red";
       const row = await mutateLobby(code, (current) =>
         current.status === "playing"

@@ -16,7 +16,7 @@ export default function Grid({
     <div className="grid">
       {characters.map((char, i) => (
         <Card
-          key={char.anilist_id}
+          key={char.id ?? char.anilist_id}
           character={char}
           color={colors[i]}
           revealed={revealed[i]}
