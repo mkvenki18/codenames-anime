@@ -191,15 +191,18 @@ function LobbyRoom({ code, playerId, username, onLeave }) {
 
   const isHost = getHostId(players) === playerId;
 
-  async function handleStart({ yearStart, yearEnd, difficulty }) {
+  async function handleStart({ yearStart, yearEnd, difficulty, franchise, characterPool }) {
     setShowSettings(false);
     if (!isHost) {
       setActionError("Only the host can start the game.");
       return;
     }
-    setStarting(true);
+    setStarting("Generating board…");
     await run(async () => {
-      const generated = await generateGame(yearStart, yearEnd, difficulty);
+      const generated = await generateGame(yearStart, yearEnd, difficulty, franchise, characterPool, {
+        onWait: (s) =>
+          setStarting(s > 0 ? `AniList is busy, retrying in ${s}s…` : "Generating board…"),
+      });
       const startingTeam = Math.random() < 0.5 ? "blue" : "red";
       const row = await mutateLobby(code, (current) =>
         current.status === "playing"

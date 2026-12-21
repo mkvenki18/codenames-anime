@@ -136,7 +136,7 @@ export default function Lobby({ code, players, online, me, starting, onSeat, onK
             disabled={problems.length > 0 || starting}
             onClick={onStart}
           >
-            {starting ? "Generating board…" : "Start game"}
+            {starting || "Start game"}
           </button>
         ) : (
           <p className="waiting-host">

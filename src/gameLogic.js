@@ -23,6 +23,7 @@ export function createGameState(generated, startingTeam) {
     year_start: generated.year_start,
     year_end: generated.year_end,
     difficulty: generated.difficulty,
+    franchise: generated.franchise ?? null,
     characters: generated.characters,
     colors,
     revealed: Array(colors.length).fill(false),
