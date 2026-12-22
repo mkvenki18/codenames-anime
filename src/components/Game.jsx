@@ -126,8 +126,14 @@ export default function Game({
   onEndGuessing,
   onBackToLobby,
 }) {
-  const nameById = Object.fromEntries(players.map((p) => [p.player_id, p.name]));
-  const markers = game.marks.map((ids) => (ids || []).map((id) => nameById[id]).filter(Boolean));
+  // Marks are only shown to the marker's own team (spymaster included).
+  // Players with no team (spectators) see none.
+  const teammateNames = Object.fromEntries(
+    players.filter((p) => me?.team && p.team === me.team).map((p) => [p.player_id, p.name])
+  );
+  const markers = game.marks.map((ids) =>
+    (ids || []).map((id) => teammateNames[id]).filter(Boolean)
+  );
   const showColors = !!me?.is_spymaster || !!game.winner;
   const guessing = canGuess(game, me);
 
